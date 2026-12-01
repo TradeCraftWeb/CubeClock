@@ -391,6 +391,7 @@ async function restoreSession(){
     try{await refreshSession()}catch{clearSession()}
   }
   me=authSession?NAMES.find(n=>mail(n)===String(authSession.email||"").toLowerCase())||null:null;
+  if(me)cur=me;
   tabs();authUI();render();await listen();trySave();
 }
 
