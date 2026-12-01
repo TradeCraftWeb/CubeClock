@@ -8,14 +8,18 @@
 <style>
 :root{--bg:#14171c;--card:#1e232b;--fg:#eef1f5;--mut:#8b95a5;--acc:#4da3ff;--bad:#ff5d5d;--ok:#4cd07d;color-scheme:dark}
 :root[data-theme="light"]{--bg:#f1f3f7;--card:#fff;--fg:#1a1e25;--mut:#667085;color-scheme:light}
-@media(prefers-color-scheme:light){:root:not([data-theme]){--bg:#f1f3f7;--card:#fff;--fg:#1a1e25;--mut:#667085;color-scheme:light}}
 *{box-sizing:border-box}
 body{margin:0;font-family:system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg)}
 main{max-width:960px;margin:0 auto;padding:12px}
-h1{font-size:1.1rem;margin:4px 0 10px;color:var(--mut)}
+h1{font-size:1.1rem;margin:0;color:var(--mut)}
+.header-row{display:flex;align-items:center;justify-content:center;position:relative;margin-bottom:10px}
 .brand{display:flex;align-items:center;justify-content:center;gap:10px;text-align:center}
 .brand img{width:36px;height:36px;object-fit:contain}
-.theme-row{display:flex;justify-content:flex-end;margin-bottom:8px}
+.theme-toggle{position:absolute;right:0;display:grid;place-items:center;width:40px;height:40px;padding:8px;background:transparent;color:var(--mut);border:1px solid var(--mut)}
+.theme-toggle svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.theme-toggle .moon-icon{display:none}
+:root[data-theme="light"] .theme-toggle .sun-icon{display:none}
+:root[data-theme="light"] .theme-toggle .moon-icon{display:block}
 .card{background:var(--card);border-radius:12px;padding:14px;margin-bottom:14px}
 #scr{font:600 1.35rem/1.5 ui-monospace,Menlo,Consolas,monospace;text-align:center;letter-spacing:.04em}
 #timer{font:700 min(22vw,9rem)/1.1 ui-monospace,Menlo,Consolas,monospace;text-align:center;padding:28px 0;cursor:pointer;user-select:none;touch-action:manipulation;border-radius:10px}
@@ -53,8 +57,13 @@ input{background:transparent;border:1px solid var(--mut);border-radius:8px;paddi
 </head>
 <body>
 <main>
-<h1 class="brand"><img src="Rubiks_cube.png" alt=""><span>Cube Clock</span></h1>
-<div class="theme-row"><button class="g" id="theme-toggle" type="button">Theme: Default</button></div>
+<div class="header-row">
+  <h1 class="brand"><img src="Rubiks_cube.png" alt=""><span>Cube Clock</span></h1>
+  <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch to light mode" title="Switch to light mode">
+    <svg class="sun-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"></path></svg>
+    <svg class="moon-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z"></path></svg>
+  </button>
+</div>
 <div class="card">
   <div id="scr"></div>
   <div id="img"></div>
@@ -106,24 +115,22 @@ const WORKER_URL="https://cubeclock-api-proxy.hopgoodconsulting.workers.dev";
 const SESSION_KEY="cube-clock-auth";
 let authSession=null;
 try{authSession=JSON.parse(localStorage.getItem(SESSION_KEY)||"null")}catch{}
-const themeModes=["Default","Light Mode","Dark Mode"];
 const themeButton=$("theme-toggle");
-let themeIndex=0;
+let theme="dark";
 try{
-  const savedTheme=themeModes.indexOf(localStorage.getItem("cube-timer-theme"));
-  if(savedTheme>=0)themeIndex=savedTheme;
+  const savedTheme=localStorage.getItem("cube-timer-theme");
+  if(savedTheme==="light"||savedTheme==="Light Mode")theme="light";
 }catch{}
 function updateTheme(){
-  const mode=themeModes[themeIndex];
-  if(mode==="Default")delete document.documentElement.dataset.theme;
-  else document.documentElement.dataset.theme=mode==="Light Mode"?"light":"dark";
-  themeButton.textContent=`Theme: ${mode}`;
-  themeButton.setAttribute("aria-label",`Color scheme: ${mode}. Click to switch.`);
+  document.documentElement.dataset.theme=theme;
+  const nextTheme=theme==="dark"?"light":"dark";
+  themeButton.setAttribute("aria-label",`Switch to ${nextTheme} mode`);
+  themeButton.title=`Switch to ${nextTheme} mode`;
 }
 themeButton.addEventListener("click",()=>{
-  themeIndex=(themeIndex+1)%themeModes.length;
+  theme=theme==="dark"?"light":"dark";
   updateTheme();
-  try{localStorage.setItem("cube-timer-theme",themeModes[themeIndex])}catch{}
+  try{localStorage.setItem("cube-timer-theme",theme)}catch{}
 });
 updateTheme();
 let cur=NAMES[0], me=null, times=[], pollTimer=null, listenVersion=0, pending=null;

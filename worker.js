@@ -1,5 +1,5 @@
 const ALLOWED_ORIGIN = "https://www.cubeclock.co.uk";
-const DATABASE_URL = "https://o-hopmore-cube-timer-default-rtdb.firebaseio.com";
+const DATABASE_URL = "https://cube-timer-d13bc-default-rtdb.firebaseio.com";
 const ALLOWED_EMAILS = new Set([
   "julie@cubetimer.app",
   "rod@cubetimer.app",
