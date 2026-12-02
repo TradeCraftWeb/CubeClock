@@ -236,7 +236,11 @@ function newScramble(){const m=genScramble();$("scr").textContent=m.join(" ");$(
 /* ---------- timer ---------- */
 let running=false,t0=0,raf=0,ignoreUp=false,downOnTimer=false,spaceWillStart=false,wakeLock=null,wakeLockRequest=null;
 const tEl=$("timer"),msg=t=>$("msg").textContent=t;
-function tick(){tEl.textContent=fmt(performance.now()-t0);raf=requestAnimationFrame(tick);}
+function tick(){
+  const elapsed=performance.now()-t0;
+  tEl.textContent=elapsed>=60000?`${Math.floor(elapsed/60000)}:${String(Math.floor(elapsed/1000)%60).padStart(2,"0")}`:fmt(elapsed);
+  raf=requestAnimationFrame(tick);
+}
 function prepareStart(){tEl.textContent="0.00";}
 async function acquireWakeLock(){
   if(!running||wakeLock||wakeLockRequest)return;
