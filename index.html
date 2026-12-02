@@ -24,11 +24,11 @@ h1{font-size:1.1rem;margin:0;color:var(--mut)}
 #scr{font:600 1.35rem/1.5 ui-monospace,Menlo,Consolas,monospace;text-align:center;letter-spacing:.04em}
 #timer{font:700 min(22vw,9rem)/1.1 ui-monospace,Menlo,Consolas,monospace;text-align:center;padding:28px 0;cursor:pointer;user-select:none;touch-action:manipulation;border-radius:10px}
 #timer.run{color:var(--ok)}
-body.timer-running main{max-width:none;padding:0}
-body.timer-running #timer-card{position:static;margin:0;padding:0;background:none}
-body.timer-running main>:not(#timer-card),
-body.timer-running #timer-card>:not(#timer){display:none}
-body.timer-running #timer{position:fixed;inset:0;z-index:10;display:grid;place-items:center;width:100vw;height:100vh;height:100dvh;margin:0;padding:0;border-radius:0;background:var(--bg);font-size:min(32vw,32vh,16rem);line-height:1}
+body.timer-fullscreen main{max-width:none;padding:0}
+body.timer-fullscreen #timer-card{position:static;margin:0;padding:0;background:none}
+body.timer-fullscreen main>:not(#timer-card),
+body.timer-fullscreen #timer-card>:not(#timer){display:none}
+body.timer-fullscreen #timer{position:fixed;inset:0;z-index:10;display:grid;place-items:center;width:100vw;height:100vh;height:100dvh;margin:0;padding:0;border-radius:0;background:var(--bg);font-size:min(32vw,32vh,16rem);line-height:1}
 #img{text-align:center}#img svg{max-width:100%;height:auto}
 #msg{text-align:center;min-height:1.3em;color:var(--mut);font-size:.9rem}
 button,input{font:inherit;color:inherit}
@@ -236,9 +236,9 @@ let running=false,t0=0,raf=0,ignoreUp=false,downOnTimer=false,spaceWillStart=fal
 const tEl=$("timer"),msg=t=>$("msg").textContent=t;
 function tick(){tEl.textContent=fmt(performance.now()-t0);raf=requestAnimationFrame(tick);}
 function prepareStart(){tEl.textContent="0.00";}
-function start(){spaceWillStart=false;downOnTimer=false;running=true;t0=performance.now();document.body.classList.add("timer-running");tEl.classList.add("run");msg("Solving… press space / tap to stop");tick();}
+function start(){spaceWillStart=false;downOnTimer=false;running=true;t0=performance.now();document.body.classList.add("timer-fullscreen");tEl.classList.add("run");msg("Solving… press space / tap to stop");tick();}
 function stop(){
-  running=false;cancelAnimationFrame(raf);document.body.classList.remove("timer-running");tEl.classList.remove("run");
+  running=false;cancelAnimationFrame(raf);document.body.classList.remove("timer-fullscreen");tEl.classList.remove("run");
   const ms=Math.round((performance.now()-t0)/10)*10;
   tEl.textContent=fmt(ms);
   pending={ms,name:cur};trySave();newScramble();
@@ -269,16 +269,20 @@ addEventListener("pointerdown",e=>{
   if(running){e.preventDefault();stop();ignoreUp=true;}
   else{
     downOnTimer=tEl.contains(e.target);
-    if(downOnTimer)prepareStart();
+    if(downOnTimer){
+      prepareStart();
+      document.body.classList.add("timer-fullscreen");
+    }
   }
 });
 addEventListener("pointerup",()=>{
   if(ignoreUp){ignoreUp=false;return}
   if(downOnTimer&&!running)start();
+  else if(!running)document.body.classList.remove("timer-fullscreen");
   downOnTimer=false;
 });
-addEventListener("pointercancel",()=>{downOnTimer=false;ignoreUp=false;});
-addEventListener("blur",()=>{spaceWillStart=false;downOnTimer=false;});
+addEventListener("pointercancel",()=>{downOnTimer=false;ignoreUp=false;if(!running)document.body.classList.remove("timer-fullscreen");});
+addEventListener("blur",()=>{spaceWillStart=false;downOnTimer=false;if(!running)document.body.classList.remove("timer-fullscreen");});
 $("newscr").onclick=newScramble;
 
 /* ---------- database ---------- */
