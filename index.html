@@ -232,13 +232,38 @@ function cubeSVG(moves){
 function newScramble(){const m=genScramble();$("scr").textContent=m.join(" ");$("img").innerHTML=cubeSVG(m);}
 
 /* ---------- timer ---------- */
-let running=false,t0=0,raf=0,ignoreUp=false,downOnTimer=false,spaceWillStart=false;
+let running=false,t0=0,raf=0,ignoreUp=false,downOnTimer=false,spaceWillStart=false,wakeLock=null,wakeLockRequest=null;
 const tEl=$("timer"),msg=t=>$("msg").textContent=t;
 function tick(){tEl.textContent=fmt(performance.now()-t0);raf=requestAnimationFrame(tick);}
 function prepareStart(){tEl.textContent="0.00";}
-function start(){spaceWillStart=false;downOnTimer=false;running=true;t0=performance.now();document.body.classList.add("timer-fullscreen");tEl.classList.add("run");msg("Solving… press space / tap to stop");tick();}
+async function acquireWakeLock(){
+  if(!running||wakeLock||wakeLockRequest)return;
+  if(!navigator.wakeLock){msg("Screen wake lock is not supported in this browser.");return;}
+  let request;
+  try{
+    request=navigator.wakeLock.request("screen");
+    wakeLockRequest=request;
+    const sentinel=await request;
+    if(wakeLockRequest===request)wakeLockRequest=null;
+    if(!running){await sentinel.release();return;}
+    wakeLock=sentinel;
+    sentinel.addEventListener("release",()=>{
+      if(wakeLock===sentinel)wakeLock=null;
+      if(running&&document.visibilityState==="visible")acquireWakeLock();
+    },{once:true});
+  }catch(error){
+    if(request&&wakeLockRequest===request)wakeLockRequest=null;
+    if(running)msg("Could not keep the screen awake: "+error.message);
+  }
+}
+function releaseWakeLock(){
+  const sentinel=wakeLock;
+  wakeLock=null;
+  if(sentinel)sentinel.release().catch(error=>msg("Could not release the screen wake lock: "+error.message));
+}
+function start(){spaceWillStart=false;downOnTimer=false;running=true;t0=performance.now();document.body.classList.add("timer-fullscreen");tEl.classList.add("run");msg("Solving… press space / tap to stop");tick();acquireWakeLock();}
 function stop(){
-  running=false;cancelAnimationFrame(raf);document.body.classList.remove("timer-fullscreen");tEl.classList.remove("run");
+  running=false;cancelAnimationFrame(raf);releaseWakeLock();document.body.classList.remove("timer-fullscreen");tEl.classList.remove("run");
   const ms=Math.round((performance.now()-t0)/10)*10;
   tEl.textContent=fmt(ms);
   pending={ms,name:cur};trySave();newScramble();
@@ -283,6 +308,7 @@ addEventListener("pointerup",()=>{
 });
 addEventListener("pointercancel",()=>{downOnTimer=false;ignoreUp=false;if(!running)document.body.classList.remove("timer-fullscreen");});
 addEventListener("blur",()=>{spaceWillStart=false;downOnTimer=false;if(!running)document.body.classList.remove("timer-fullscreen");});
+document.addEventListener("visibilitychange",()=>{if(running&&document.visibilityState==="visible")acquireWakeLock();});
 $("newscr").onclick=newScramble;
 
 /* ---------- database ---------- */
