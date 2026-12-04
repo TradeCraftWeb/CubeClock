@@ -234,7 +234,7 @@ function cubeSVG(moves){
 function newScramble(){const m=genScramble();$("scr").textContent=m.join(" ");$("img").innerHTML=cubeSVG(m);}
 
 /* ---------- timer ---------- */
-let running=false,t0=0,raf=0,ignoreUp=false,downOnTimer=false,spaceWillStart=false,wakeLock=null,wakeLockRequest=null;
+let running=false,t0=0,raf=0,ignorePointerUp=false,ignoreSpaceUp=false,downOnTimer=false,spaceWillStart=false,wakeLock=null,wakeLockRequest=null;
 const tEl=$("timer"),msg=t=>$("msg").textContent=t;
 function tick(){
   const elapsed=performance.now()-t0;
@@ -287,17 +287,18 @@ const typing=e=>/INPUT|TEXTAREA/.test(e.target.tagName);
 addEventListener("keydown",e=>{
   if(e.code!=="Space"||typing(e))return;
   e.preventDefault();if(e.repeat)return;
-  if(running){stop();ignoreUp=true;}
+  if(running){stop();ignoreSpaceUp=true;}
   else{spaceWillStart=true;prepareStart();}
 });
 addEventListener("keyup",e=>{
   if(e.code!=="Space"||typing(e))return;
   e.preventDefault();
-  if(ignoreUp)ignoreUp=false;
+  if(ignoreSpaceUp)ignoreSpaceUp=false;
   else if(spaceWillStart&&!running){spaceWillStart=false;start();}
 });
 addEventListener("pointerdown",e=>{
-  if(running){e.preventDefault();stop();ignoreUp=true;}
+  ignorePointerUp=false;
+  if(running){e.preventDefault();stop();ignorePointerUp=true;}
   else{
     downOnTimer=tEl.contains(e.target);
     if(downOnTimer){
@@ -308,13 +309,13 @@ addEventListener("pointerdown",e=>{
   }
 });
 addEventListener("pointerup",()=>{
-  if(ignoreUp){ignoreUp=false;return}
+  if(ignorePointerUp){ignorePointerUp=false;downOnTimer=false;return}
   if(downOnTimer&&!running)start();
   else if(!running)document.body.classList.remove("timer-fullscreen");
   downOnTimer=false;
 });
-addEventListener("pointercancel",()=>{downOnTimer=false;ignoreUp=false;if(!running)document.body.classList.remove("timer-fullscreen");});
-addEventListener("blur",()=>{spaceWillStart=false;downOnTimer=false;if(!running)document.body.classList.remove("timer-fullscreen");});
+addEventListener("pointercancel",()=>{downOnTimer=false;ignorePointerUp=false;if(!running)document.body.classList.remove("timer-fullscreen");});
+addEventListener("blur",()=>{spaceWillStart=false;ignoreSpaceUp=false;ignorePointerUp=false;downOnTimer=false;if(!running)document.body.classList.remove("timer-fullscreen");});
 document.addEventListener("visibilitychange",()=>{if(running&&document.visibilityState==="visible")acquireWakeLock();});
 
 /* ---------- database ---------- */
