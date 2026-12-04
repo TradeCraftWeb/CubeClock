@@ -22,7 +22,7 @@ h1{font-size:1.1rem;margin:0;color:var(--mut)}
 :root[data-theme="light"] .theme-toggle .moon-icon{display:block}
 .card{background:var(--card);border-radius:12px;padding:14px;margin-bottom:14px}
 #scr{font:600 1.35rem/1.5 ui-monospace,Menlo,Consolas,monospace;text-align:center;letter-spacing:.04em}
-#timer{font:700 min(22vw,9rem)/1.1 ui-monospace,Menlo,Consolas,monospace;text-align:center;padding:28px 0;cursor:pointer;user-select:none;touch-action:manipulation;border-radius:10px}
+#timer{font:700 min(22vw,9rem)/1.1 ui-monospace,Menlo,Consolas,monospace;text-align:center;padding:28px 0;cursor:pointer;user-select:none;touch-action:none;border-radius:10px}
 #timer.run{color:var(--ok)}
 body.timer-fullscreen main{max-width:none;padding:0}
 body.timer-fullscreen #timer-card{position:static;margin:0;padding:0;background:none}
@@ -301,6 +301,7 @@ addEventListener("pointerdown",e=>{
   else{
     downOnTimer=tEl.contains(e.target);
     if(downOnTimer){
+      tEl.setPointerCapture(e.pointerId);
       prepareStart();
       document.body.classList.add("timer-fullscreen");
     }
