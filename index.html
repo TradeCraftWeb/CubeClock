@@ -114,7 +114,12 @@ input{background:transparent;border:1px solid var(--mut);border-radius:8px;paddi
 </main>
 
 <script type="module">
-import "https://cdn.cubing.net/v0/js/cubing/twisty";
+const twistyReady=import("https://cdn.cubing.net/v0/js/cubing/twisty")
+  .then(()=>true)
+  .catch(error=>{
+    console.error("Could not load interactive cube notation.",error);
+    return false;
+  });
 
 const NAMES=["Julie","Rod","Alex","Katie","Chris","Hannah","Nick","Rachel"];
 const $=id=>document.getElementById(id);
@@ -425,16 +430,25 @@ for(const [title,faces] of notationGroups){
   for(const suffix of ["","'","2"]){
     const row=document.createElement("div");row.className="notation-row";
     for(const face of faces){
-      const button=document.createElement("button");button.type="button";button.className="notation-move";button.textContent=face+suffix;
+      const button=document.createElement("button");button.type="button";button.className="notation-move";button.textContent=face+suffix;button.disabled=true;
       button.addEventListener("click",()=>player.experimentalAddMove(button.textContent));
       row.append(button);
     }
     controls.append(row);
   }
-  const reset=document.createElement("button");reset.type="button";reset.className="notation-reset";reset.textContent="Reset";
+  const reset=document.createElement("button");reset.type="button";reset.className="notation-reset";reset.textContent="Reset";reset.disabled=true;
   reset.addEventListener("click",()=>{player.alg=""});
   controls.append(reset);group.append(controls);$("notation-groups").append(group);
 }
+twistyReady.then(loaded=>{
+  if(loaded){
+    $("notation-groups").querySelectorAll("button").forEach(button=>button.disabled=false);
+    return;
+  }
+  const notice=document.createElement("p");
+  notice.textContent="Interactive cube animations could not be loaded. Check your connection and reload to try again.";
+  $("notation").insertBefore(notice,$("notation-groups"));
+});
 
 async function restoreSession(){
   if(authSession?.refreshToken){
