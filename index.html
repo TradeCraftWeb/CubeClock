@@ -60,6 +60,15 @@ input{background:transparent;border:1px solid var(--mut);border-radius:8px;paddi
 .notation-row{display:flex;justify-content:center;gap:clamp(4px,1.5vw,12px);margin:0 0 15px}
 .notation-move{flex:1;width:40px;max-width:40px;min-width:0;height:40px;padding:0;background:var(--bg);color:var(--fg);border:1px solid var(--mut);border-radius:4px;line-height:40px}
 .notation-reset{margin-top:0}
+#cross-toggle{display:block;margin:4px auto 10px}
+#cross-panel{padding:12px;border:1px solid var(--mut);border-radius:10px;margin-bottom:12px}
+#cross-panel h2{font-size:1rem;margin:0 0 10px}
+#cross-alg{display:block;overflow-wrap:anywhere;font:600 1rem/1.6 ui-monospace,Menlo,Consolas,monospace}
+#cross-cube{text-align:center;margin:10px auto}
+#cross-cube twisty-player{display:grid;width:min(100%,240px);height:240px;margin:0 auto}
+#cross-controls{justify-content:center}
+#cross-step{color:var(--mut);min-width:9em;text-align:center}
+#cross-panel[hidden]{display:none!important}
 </style>
 </head>
 <body>
@@ -73,6 +82,28 @@ input{background:transparent;border:1px solid var(--mut);border-radius:8px;paddi
 </div>
 <div class="card" id="timer-card">
   <div id="scr"></div>
+  <button id="cross-toggle" type="button" aria-expanded="false" aria-controls="cross-panel">Cross Solves</button>
+  <section id="cross-panel" hidden aria-labelledby="cross-title">
+    <h2 id="cross-title">White Cross Solution</h2>
+    <div class="row">
+      <label for="cross-orientation">Orientation:</label>
+      <select id="cross-orientation">
+        <option value="R">White Bottom, Red Front</option>
+        <option value="F">White Bottom, Green Front</option>
+        <option value="L">White Bottom, Orange Front</option>
+        <option value="B">White Bottom, Blue Front</option>
+      </select>
+    </div>
+    <p><strong>Algorithm:</strong> <code id="cross-alg"></code></p>
+    <p id="cross-info"></p>
+    <div id="cross-cube" aria-label="3D cube showing the white cross solution">Loading interactive 3D cube…</div>
+    <div class="row" id="cross-controls">
+      <button id="cross-back" type="button" aria-label="Previous move">Back</button>
+      <button id="cross-play" type="button">Play</button>
+      <button id="cross-forward" type="button" aria-label="Next move">Forward</button>
+      <span id="cross-step" aria-live="polite"></span>
+    </div>
+  </section>
   <div id="img"></div>
   <div id="timer">0.00</div>
   <div id="msg"><b>Press space / tap / click the timer to start and stop</b></div>
@@ -211,12 +242,12 @@ function genScramble(){
 }
 const rot=(v,k)=>k===0?[v[0],-v[2],v[1]]:k===1?[v[2],v[1],-v[0]]:[-v[1],v[0],v[2]];
 const COL={U:"#fff",D:"#fd0",F:"#0a5",B:"#26c",R:"#d22",L:"#f80"};
-function cubeState(moves){
+function cubeState(moves,faceColors={}){
   const st=[];
   for(const [k,s,c] of [[1,1,"U"],[1,-1,"D"],[2,1,"F"],[2,-1,"B"],[0,1,"R"],[0,-1,"L"]])
     for(let i=-1;i<2;i++)for(let j=-1;j<2;j++){
       const o=[0,1,2].filter(a=>a!==k),p=[0,0,0],n=[0,0,0];
-      p[k]=s;n[k]=s;p[o[0]]=i;p[o[1]]=j;st.push({p,n,c});
+      p[k]=s;n[k]=s;p[o[0]]=i;p[o[1]]=j;st.push({p,n,c:faceColors[c]??c});
     }
   for(const m of moves){
     const f=m[0],k=AX[f],s=SG[f],q=m[1]==="'"?3:m[1]==="2"?2:1,reps=q*(s===1?3:1);
@@ -236,7 +267,247 @@ function cubeSVG(moves){
   }
   return `<svg viewBox="0 0 ${12*S+4} ${9*S+4}" width="${12*S*1.5}">${out}</svg>`;
 }
-function newScramble(){const m=genScramble();$("scr").textContent=m.join(" ");$("img").innerHTML=cubeSVG(m);}
+let scrambleMoves=[];
+function newScramble(){
+  scrambleMoves=genScramble();$("scr").textContent=scrambleMoves.join(" ");$("img").innerHTML=cubeSVG(scrambleMoves);
+  crossCacheKey=null;
+  if(!$("cross-panel").hidden)refreshCrossSolve();
+}
+
+/* ---------- white cross solver ---------- */
+const FACE_VECTOR={U:[0,1,0],D:[0,-1,0],F:[0,0,1],B:[0,0,-1],R:[1,0,0],L:[-1,0,0]};
+const FACE_BY_VECTOR=new Map(Object.entries(FACE_VECTOR).map(([face,vector])=>[vector.join(","),face]));
+const EDGE_SLOTS=[
+  ["U","R"],["U","F"],["U","L"],["U","B"],
+  ["D","R"],["D","F"],["D","L"],["D","B"],
+  ["F","R"],["F","L"],["B","R"],["B","L"]
+];
+const EDGE_SLOT_BY_POSITION=new Map(EDGE_SLOTS.map(([a,b],index)=>[
+  FACE_VECTOR[a].map((v,i)=>v+FACE_VECTOR[b][i]).join(","),index
+]));
+const CROSS_PARTNER_COLORS=["R","F","B","L"];
+const CROSS_MOVES=FACES.flatMap(face=>["","'","2"].map(suffix=>face+suffix));
+
+function sumFaceVectors(a,b){return FACE_VECTOR[a].map((v,i)=>v+FACE_VECTOR[b][i])}
+function edgeStateFor(position,whiteNormal){
+  const slot=EDGE_SLOT_BY_POSITION.get(position.join(","));
+  const whiteFace=FACE_BY_VECTOR.get(whiteNormal.join(","));
+  if(slot===undefined||!whiteFace)throw new Error("Could not identify a cross edge.");
+  const flip=EDGE_SLOTS[slot].indexOf(whiteFace);
+  if(flip<0)throw new Error("Could not identify a cross edge orientation.");
+  return slot*2+flip;
+}
+function moveEdgeState(state,move){
+  const [first,second]=EDGE_SLOTS[Math.floor(state/2)];
+  let position=sumFaceVectors(first,second);
+  let whiteNormal=[...FACE_VECTOR[state%2?second:first]];
+  const face=move[0],axis=AX[face],side=SG[face];
+  const turns=(move[1]==="'"?3:move[1]==="2"?2:1)*(side===1?3:1);
+  if(position[axis]===side){
+    for(let i=0;i<turns;i++){
+      position=rot(position,axis);
+      whiteNormal=rot(whiteNormal,axis);
+    }
+  }
+  return edgeStateFor(position,whiteNormal);
+}
+const CROSS_EDGE_TRANSITIONS=CROSS_MOVES.map(move=>
+  Uint8Array.from({length:24},(_,state)=>moveEdgeState(state,move))
+);
+
+function crossOrientation(frontColor){
+  const opposite={U:"D",D:"U",F:"B",B:"F",R:"L",L:"R"};
+  const cross=(a,b)=>[
+    a[1]*b[2]-a[2]*b[1],
+    a[2]*b[0]-a[0]*b[2],
+    a[0]*b[1]-a[1]*b[0]
+  ];
+  const right=FACE_BY_VECTOR.get(cross(FACE_VECTOR.D,FACE_VECTOR[frontColor]).join(","));
+  const viewToPhysical={
+    U:"D",D:"U",F:frontColor,B:opposite[frontColor],R:right,L:opposite[right]
+  };
+  const physicalToView=Object.fromEntries(Object.entries(viewToPhysical).map(([view,physical])=>[physical,view]));
+  return {viewToPhysical,physicalToView};
+}
+function scrambleForView(moves,physicalToView){
+  return moves.map(move=>physicalToView[move[0]]+move.slice(1));
+}
+function whiteCrossPieces(moves,faceColors){
+  const byPosition=new Map();
+  for(const sticker of cubeState(moves,faceColors)){
+    const key=sticker.p.join(",");
+    if(!byPosition.has(key))byPosition.set(key,[]);
+    byPosition.get(key).push(sticker);
+  }
+  const pieces={};
+  for(const stickers of byPosition.values()){
+    if(stickers.length!==2)continue;
+    const white=stickers.find(sticker=>sticker.c==="U");
+    const other=stickers.find(sticker=>sticker!==white);
+    if(white&&other)pieces[other.c]=edgeStateFor(white.p,white.n);
+  }
+  return pieces;
+}
+function packCrossState(states){
+  return (states[0]|states[1]<<5|states[2]<<10|states[3]<<15)>>>0;
+}
+function inverseMove(move){
+  const suffix=move.slice(1);
+  return move[0]+(suffix===""?"'":suffix==="'"?"":"2");
+}
+function solveCrossState(start,goal){
+  const target=packCrossState(start),root=packCrossState(goal);
+  if(target===root)return [];
+  const capacity=190080;
+  const states=new Uint32Array(capacity),parents=new Int32Array(capacity),viaMove=new Uint8Array(capacity);
+  const visited=new Int32Array(1<<20);
+  states[0]=root;visited[root]=1;
+  let count=1,found=-1;
+  for(let head=0;head<count&&found<0;head++){
+    const current=states[head];
+    for(let move=0;move<CROSS_MOVES.length;move++){
+      let next=0;
+      for(let piece=0;piece<4;piece++){
+        const edge=(current>>>(piece*5))&31;
+        next|=CROSS_EDGE_TRANSITIONS[move][edge]<<(piece*5);
+      }
+      if(visited[next])continue;
+      if(count>=capacity)throw new Error("Cross solver state limit exceeded.");
+      const node=count++;
+      states[node]=next;parents[node]=head;viaMove[node]=move;visited[next]=node+1;
+      if(next===target){found=node;break}
+    }
+  }
+  if(found<0)throw new Error("No white-cross solution was found.");
+  const solution=[];
+  while(found>0){
+    solution.push(inverseMove(CROSS_MOVES[viaMove[found]]));
+    found=parents[found];
+  }
+  return solution;
+}
+function findCrossSolution(moves,frontColor){
+  const {viewToPhysical,physicalToView}=crossOrientation(frontColor);
+  const viewScramble=scrambleForView(moves,physicalToView);
+  const pieces=whiteCrossPieces(viewScramble,viewToPhysical);
+  const start=CROSS_PARTNER_COLORS.map(color=>pieces[color]);
+  if(start.some(state=>state===undefined))throw new Error("Could not locate all four white cross edges.");
+  const goal=CROSS_PARTNER_COLORS.map(color=>
+    edgeStateFor(sumFaceVectors("D",physicalToView[color]),FACE_VECTOR.D)
+  );
+  return {viewScramble,solution:solveCrossState(start,goal)};
+}
+
+const CROSS_SETUP_ROTATION={R:"x2 y",F:"x2 y2",L:"x2 y'",B:"x2"};
+let crossSolution=[],crossStep=0,crossPlayback=null,crossFrameScramble=[],crossCacheKey=null;
+let crossPlayer=null,crossPlayerError=false,crossPlayerLoaded=false,crossPlayerStep=0;
+function pauseCross(){
+  if(crossPlayback!==null)clearInterval(crossPlayback);
+  crossPlayback=null;
+}
+function configureCrossPlayer(frontColor){
+  if(!crossPlayer)return;
+  crossPlayer.setAttribute("experimental-setup-alg",`${CROSS_SETUP_ROTATION[frontColor]} ${crossFrameScramble.join(" ")}`);
+  crossPlayer.alg="";
+  crossPlayerStep=0;
+}
+function syncCrossPlayer(){
+  if(!crossPlayer)return;
+  if(crossPlayerStep>crossStep){
+    crossPlayer.alg="";
+    crossPlayerStep=0;
+  }
+  while(crossPlayerStep<crossStep){
+    crossPlayer.experimentalAddMove(crossSolution[crossPlayerStep]);
+    crossPlayerStep++;
+  }
+}
+function renderCrossStep(){
+  syncCrossPlayer();
+  $("cross-step").textContent=crossPlayerError?"3D cube unavailable":crossPlayer?`Step ${crossStep} of ${crossSolution.length}`:"Loading 3D cube…";
+  $("cross-back").disabled=!crossPlayer||crossStep===0;
+  $("cross-forward").disabled=!crossPlayer||crossStep>=crossSolution.length;
+  $("cross-play").disabled=!crossPlayer||crossSolution.length===0;
+  $("cross-play").textContent=crossPlayback===null?"Play":"Pause";
+}
+function createCrossPlayer(){
+  if(!crossPlayerLoaded||crossPlayer)return;
+  crossPlayer=document.createElement("twisty-player");
+  for(const [key,value] of Object.entries({
+    visualization:"PG3D",
+    "hint-facelets":"none",
+    background:"none",
+    "control-panel":"none",
+    "experimental-drag-input":"none",
+    "camera-latitude":"-35"
+  }))crossPlayer.setAttribute(key,value);
+  configureCrossPlayer($("cross-orientation").value);
+  $("cross-cube").replaceChildren(crossPlayer);
+  renderCrossStep();
+}
+function initializeCrossPlayer(loaded){
+  if(!loaded){
+    crossPlayerError=true;
+    $("cross-cube").textContent="The 3D cube could not be loaded. Check your connection and reload to try again.";
+    renderCrossStep();
+    return;
+  }
+  crossPlayerLoaded=true;
+  if(!$("cross-panel").hidden)createCrossPlayer();
+}
+function refreshCrossSolve(){
+  const frontColor=$("cross-orientation").value;
+  const key=`${scrambleMoves.join(" ")}|${frontColor}`;
+  if(key===crossCacheKey)return;
+  crossCacheKey=key;
+  pauseCross();crossStep=0;
+  try{
+    const result=findCrossSolution(scrambleMoves,frontColor);
+    crossSolution=result.solution;
+    crossFrameScramble=result.viewScramble;
+    $("cross-alg").textContent=crossSolution.length?crossSolution.join(" "):"Already solved";
+    $("cross-info").textContent=crossSolution.length?`${crossSolution.length} moves · shortest solution (HTM)`:"Cross already solved.";
+  }catch(error){
+    console.error("Could not calculate the white cross solution.",error);
+    const orientation=crossOrientation(frontColor);
+    crossSolution=[];crossFrameScramble=scrambleForView(scrambleMoves,orientation.physicalToView);
+    $("cross-alg").textContent="Solution unavailable";
+    $("cross-info").textContent=error.message;
+  }
+  configureCrossPlayer(frontColor);
+  renderCrossStep();
+}
+function changeCrossStep(amount){
+  pauseCross();
+  crossStep=Math.max(0,Math.min(crossSolution.length,crossStep+amount));
+  renderCrossStep();
+}
+function playCross(){
+  if(crossPlayback!==null){
+    pauseCross();renderCrossStep();return;
+  }
+  if(!crossPlayer||!crossSolution.length)return;
+  if(crossStep>=crossSolution.length){crossStep=0;renderCrossStep()}
+  crossPlayback=setInterval(()=>{
+    crossStep++;
+    renderCrossStep();
+    if(crossStep>=crossSolution.length){pauseCross();renderCrossStep()}
+  },700);
+  renderCrossStep();
+}
+$("cross-toggle").addEventListener("click",()=>{
+  const open=$("cross-panel").hidden;
+  $("cross-panel").hidden=!open;
+  $("cross-toggle").setAttribute("aria-expanded",String(open));
+  if(open){
+    refreshCrossSolve();
+    createCrossPlayer();
+  }else pauseCross();
+});
+$("cross-orientation").addEventListener("change",refreshCrossSolve);
+$("cross-back").addEventListener("click",()=>changeCrossStep(-1));
+$("cross-forward").addEventListener("click",()=>changeCrossStep(1));
+$("cross-play").addEventListener("click",playCross);
 
 /* ---------- timer ---------- */
 let running=false,t0=0,raf=0,ignorePointerUp=false,ignoreSpaceUp=false,downOnTimer=false,spaceWillStart=false,wakeLock=null,wakeLockRequest=null;
@@ -443,11 +714,13 @@ for(const [title,faces] of notationGroups){
 twistyReady.then(loaded=>{
   if(loaded){
     $("notation-groups").querySelectorAll("button").forEach(button=>button.disabled=false);
+    initializeCrossPlayer(true);
     return;
   }
   const notice=document.createElement("p");
   notice.textContent="Interactive cube animations could not be loaded. Check your connection and reload to try again.";
   $("notation").insertBefore(notice,$("notation-groups"));
+  initializeCrossPlayer(false);
 });
 
 async function restoreSession(){
